@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<title>DSV Batch Stamp Tool</title>
+<title>PDF Batch Stamp Tool</title>
 
 <style>
 body{
@@ -37,7 +37,7 @@ h1{
 
 <div class="container">
 
-    <h1>DSV Batch Stamp Tool</h1>
+    <h1>PDF Batch Stamp Tool</h1>
 
 <input
     type="file"
@@ -47,10 +47,16 @@ h1{
 
 <br><br>
 
+<label>
+    Choose Stamp:
+</label>
+
+<br>
+
 <input
-    type="file"
-    id="stampInput"
-    accept=".png">
+ type="file"
+ id="stampInput"
+ accept=".png,.jpg,.jpeg">
 
 <br><br>
 
@@ -64,9 +70,8 @@ h1{
 </button>
 
 <button id="applyStampBtn">
- 应用盖章
+ 盖章并导出PDF
 </button>
-
 
 <br><br>
 
