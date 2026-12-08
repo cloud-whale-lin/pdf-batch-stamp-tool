@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>DSV Batch Stamp Tool</title>
+
+<style>
+body{
+    font-family: Segoe UI;
+    background:#f5f7fa;
+    padding:20px;
+}
+
+.container{
+    max-width:1200px;
+    margin:auto;
+}
+
+h1{
+    text-align:center;
+}
+
+#pdfInput{
+    margin-bottom:20px;
+}
+
+#pdfCanvas{
+    border:1px solid #ccc;
+    background:white;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>DSV Batch Stamp Tool</h1>
+
+<input
+    type="file"
+    id="pdfInput"
+    accept=".pdf"
+    multiple>
+
+<br><br>
+
+<input
+    type="file"
+    id="stampInput"
+    accept=".png">
+
+<br><br>
+
+
+<button id="sizeMinusBtn">
+    -
+</button>
+
+<button id="sizePlusBtn">
+    +
+</button>
+
+<button id="applyStampBtn">
+ 应用盖章
+</button>
+
+
+<br><br>
+
+<div id="stampInfo">
+
+ X: 700
+
+ Y: 950
+
+ Size: 70
+
+</div>
+
+<br>
+
+<div id="fileInfo">
+
+ 未选择PDF
+
+</div>
+
+<br>
+
+<canvas id="pdfCanvas"></canvas>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+<script>
+
+
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const pdfInput =
+document.getElementById('pdfInput');
+
+const canvas =
+document.getElementById('pdfCanvas');
+
+const ctx =
+canvas.getContext('2d');
+
+const stampInfo =
+document.getElementById('stampInfo');
+
+const fileInfo =
+document.getElementById('fileInfo');
+
+const sizeMinusBtn =
+document.getElementById('sizeMinusBtn');
+
+const sizePlusBtn =
+document.getElementById('sizePlusBtn');
+
+const applyStampBtn =
+document.getElementById('applyStampBtn');
+
+const stampInput =
+document.getElementById('stampInput');
+
+let stampX = 700;
+let stampY = 950;
+
+let stampVisible = false;
+
+let stampImg = null;
+
+let stampSize = 70;
+
+let currentPdf = null;
+let currentViewport = null;
+
+let selectedFiles = [];
+
+let stampBytes = null;
+
+let isDragging = false;
+
+
+pdfInput.addEventListener('change', async function(e){
+
+    selectedFiles =
+    Array.from(e.target.files);
+
+    const file =
+    selectedFiles[0];
+
+    fileInfo.innerHTML =
+
+    `已选择 ${selectedFiles.length} 个PDF
+
+    <br><br>
+
+    ${selectedFiles
+    .map(x => x.name)
+    .join('<br>')}`;
+
+    if(!file) return;
+
+    const buffer =
+    await file.arrayBuffer();
+
+    const pdf =
+    await pdfjsLib.getDocument({
+        data:buffer
+    }).promise;
+    
+
+    const page =
+    await pdf.getPage(1);
+    currentPdf = page;
+
+    const viewport =
+    page.getViewport({
+        scale:1.5
+    });
+    currentViewport = viewport;
+
+    canvas.width =
+    viewport.width;
+
+    canvas.height =
+    viewport.height;
+
+    await page.render({
+        canvasContext:ctx,
+        viewport:viewport
+    }).promise;
+
+});
+
+stampInput.addEventListener(
+    'change',
+    async function(e){
+
+        const file =
+        e.target.files[0];
+
+        if(!file) return;
+
+        stampBytes =
+        await file.arrayBuffer();
+
+        const blobUrl =
+        URL.createObjectURL(file);
+
+        stampImg =
+        new Image();
+
+        stampImg.onload =
+        async function(){
+
+            stampVisible = true;
+
+            await redrawCanvas();
+
+        };
+
+        stampImg.src =
+        blobUrl;
+
+    }
+);
+
+
+canvas.addEventListener(
+    'mousedown',
+    function(e){
+
+        if(!stampVisible) return;
+
+        if(
+            isInsideStamp(
+                e.offsetX,
+                e.offsetY
+            )
+        ){
+            isDragging = true;
+        }
+
+    }
+);
+
+canvas.addEventListener(
+    'mouseup',
+    function(){
+
+        isDragging = false;
+
+    }
+);
+
+canvas.addEventListener(
+    'mousemove',
+    async function(e){
+
+        if(!isDragging) return;
+
+        stampX =
+        e.offsetX - stampSize/2;
+
+        stampY =
+        e.offsetY - stampSize/2;
+
+        stampInfo.innerHTML =
+        `X: ${Math.round(stampX)}
+        <br>
+        Y: ${Math.round(stampY)}
+        <br>
+        Size: ${stampSize}`;
+
+        await redrawCanvas();
+
+    }
+);
+
+async function redrawCanvas(){
+
+    if(!currentPdf) return;
+
+    await currentPdf.render({
+        canvasContext:ctx,
+        viewport:currentViewport
+    }).promise;
+
+    if(stampVisible && stampImg){
+
+        ctx.drawImage(
+            stampImg,
+            stampX,
+            stampY,
+            stampSize,
+            stampSize
+        );
+
+    }
+
+}
+
+function isInsideStamp(mouseX, mouseY){
+
+    return (
+        mouseX >= stampX &&
+        mouseX <= stampX + stampSize &&
+        mouseY >= stampY &&
+        mouseY <= stampY + stampSize
+    );
+
+}
+
+sizePlusBtn.addEventListener(
+    'click',
+    async function(){
+
+        stampSize += 10;
+
+        stampInfo.innerHTML =
+        `X: ${stampX}
+        <br>
+        Y: ${stampY}
+        <br>
+        Size: ${stampSize}`;
+
+        await redrawCanvas();
+
+    }
+);
+
+sizeMinusBtn.addEventListener(
+    'click',
+    async function(){
+
+        if(stampSize <= 20) return;
+
+        stampSize -= 10;
+
+        stampInfo.innerHTML =
+        `X: ${stampX}
+        <br>
+        Y: ${stampY}
+        <br>
+        Size: ${stampSize}`;
+
+        await redrawCanvas();
+
+    }
+);
+
+applyStampBtn.addEventListener(
+    'click',
+    async function () {
+
+        if (selectedFiles.length === 0) {
+
+            alert('请先选择PDF');
+            return;
+
+        }
+
+        try {
+
+            const zip =
+                new JSZip();
+
+            if(!stampBytes){
+
+    alert('请先选择印章PNG');
+
+    return;
+
+}
+
+            for (const file of selectedFiles) {
+
+                const pdfBuffer =
+                    await file.arrayBuffer();
+
+                const pdfDoc =
+                    await PDFLib.PDFDocument.load(
+                        pdfBuffer
+                    );
+
+                const stampImage =
+                    await pdfDoc.embedPng(
+                        stampBytes
+                    );
+
+                const pages =
+                    pdfDoc.getPages();
+
+                const pdfX =
+                    (stampX / 1.5) + 1;
+
+                const pdfSize =
+                    stampSize / 1.5;
+
+                for (const page of pages) {
+
+
+                    const pdfY =
+                        page.getHeight()
+                        - (stampY / 1.5)
+                        - pdfSize
+                        + 2;
+
+                    page.drawImage(
+                        stampImage,
+                        {
+                            x: pdfX,
+                            y: pdfY,
+                            width: pdfSize,
+                            height: pdfSize
+                        }
+                    );
+
+                }
+
+                const pdfBytes =
+                    await pdfDoc.save();
+
+                zip.file(
+                    file.name,
+                    pdfBytes
+                );
+
+            }
+
+            const zipBlob =
+                await zip.generateAsync({
+                    type: 'blob'
+                });
+
+            const zipUrl =
+                URL.createObjectURL(
+                    zipBlob
+                );
+
+            const a =
+                document.createElement('a');
+
+            a.href =
+                zipUrl;
+
+            a.download =
+                'Stamped_PDFs.zip';
+
+            a.click();
+
+            URL.revokeObjectURL(
+                zipUrl
+            );
+
+        }
+
+        catch (err) {
+
+            console.error(err);
+
+            alert(
+                '盖章失败'
+            );
+
+        }
+
+    }
+);
+
+
+</script>
+
+</body>
+</html>
+
